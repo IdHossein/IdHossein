@@ -223,7 +223,7 @@ let frameCount = 0;
 let levelKills = 0;
 let killsToNextLevel = 8;
 let levelUpTimer = 0;
-let lastTime = 0;
+let spawnTimeouts = [];
 
 // ─────────────────────────────────────────────
 //  INPUT
@@ -517,8 +517,6 @@ function drawBullet(b) {
     const alpha = (t / b.trail.length) * 0.5;
     ctx.beginPath();
     ctx.arc(b.trail[t].x, b.trail[t].y, b.r * 0.6 * (t / b.trail.length), 0, Math.PI * 2);
-    ctx.fillStyle = b.color.replace(')', `,${alpha})`).replace('rgb', 'rgba').replace('##', '#');
-    // Simpler trail
     ctx.fillStyle = `rgba(150,255,150,${alpha * 0.8})`;
     ctx.fill();
   }
@@ -621,12 +619,13 @@ function updateEnemies() {
     if (e.shootCooldown <= 0) {
       e.shootCooldown = e.shootRate + Math.floor(Math.random() * 20);
       const bSpeed = 3 + level * 0.15;
-      const spread = e.type === 'boss' ? 3 : 1;
-      for (let s = -spread + 1; s <= spread - 1; s += (spread === 3 ? 1 : 2)) {
+      // Boss fires 3 bullets spread horizontally; others fire 1
+      const offsets = e.type === 'boss' ? [-8, 0, 8] : [0];
+      for (const bulletOffset of offsets) {
         const angle = Math.atan2(player.y - e.y, player.x - e.x);
         const scatter = (Math.random() - 0.5) * 0.2;
         enemyBullets.push({
-          x: e.x + s * 8, y: e.y + e.h/2,
+          x: e.x + bulletOffset, y: e.y + e.h/2,
           vx: Math.cos(angle + scatter) * bSpeed,
           vy: Math.sin(angle + scatter) * bSpeed,
           r: e.type === 'boss' ? 7 : 5,
@@ -874,8 +873,6 @@ function updateExplosions() {
     if (p.life <= 0) { explosions.splice(i, 1); continue; }
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
-    ctx.fillStyle = p.color.replace(')', `,${p.life})`).replace('rgb', 'rgba');
-    // simpler
     const [r,g,b] = p.color === '#ff8800' ? [255,136,0] : p.color === '#ffdd00' ? [255,221,0] : [255,51,0];
     ctx.fillStyle = `rgba(${r},${g},${b},${p.life})`;
     ctx.fill();
@@ -963,7 +960,7 @@ function showPowerupBadge(text, color) {
   el.style.color = color;
   el.textContent = text;
   document.getElementById('powerup-indicator').appendChild(el);
-  setTimeout(() => el.remove(), 2000);
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 2000);
 }
 
 function drawPowerup(p) {
@@ -1044,7 +1041,7 @@ function drawLevelUpBanner() {
 // ─────────────────────────────────────────────
 //  MAIN GAME LOOP
 // ─────────────────────────────────────────────
-function gameLoop(ts) {
+function gameLoop() {
   if (gameState !== 'playing') return;
   requestAnimationFrame(gameLoop);
   frameCount++;
@@ -1076,7 +1073,7 @@ function gameLoop(ts) {
   if (spawnTimer >= getSpawnInterval()) {
     const count = getEnemyCount();
     for (let i = 0; i < count; i++) {
-      setTimeout(() => { if (gameState === 'playing') spawnEnemy(); }, i * 220);
+      spawnTimeouts.push(setTimeout(() => { if (gameState === 'playing') spawnEnemy(); }, i * 220));
     }
     spawnTimer = 0;
   }
@@ -1148,6 +1145,8 @@ function showGameOverScreen() {
 //  START / RESTART
 // ─────────────────────────────────────────────
 function startGame() {
+  spawnTimeouts.forEach(t => clearTimeout(t));
+  spawnTimeouts = [];
   score = 0;
   level = 1;
   levelKills = 0;
